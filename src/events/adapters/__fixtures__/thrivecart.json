@@ -1,0 +1,18 @@
+{
+  "event": "order.success",
+  "mode": "live",
+  "order_id": "TC-SYNTH-1001",
+  "created_at": "2026-07-13T10:05:00Z",
+  "customer": {
+    "email": "buyer@example.com",
+    "first_name": "Buyer",
+    "last_name": "Example"
+  },
+  "order": {
+    "total": 9900,
+    "currency": "USD"
+  },
+  "passthrough": {
+    "device_id": "dev_thrivecart_abc"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "id": "evt_1PmSyntheticStripe001",
+  "object": "event",
+  "type": "checkout.session.completed",
+  "created": 1752400800,
+  "data": {
+    "object": {
+      "id": "cs_test_synthetic_001",
+      "object": "checkout.session",
+      "amount_total": 4900,
+      "currency": "usd",
+      "client_reference_id": "dev_stripe_abc",
+      "customer_details": {
+        "email": "buyer@example.com"
+      }
+    }
+  }
+}
