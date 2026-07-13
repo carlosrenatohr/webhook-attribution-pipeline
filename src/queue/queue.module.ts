@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
+import { AttributionModule } from '../attribution/attribution.module';
+import { ContactsModule } from '../contacts/contacts.module';
 import { EventRouter } from './event-router';
-import { ProcessedEventsStore } from './processed-events.store';
 import { RevenueMatchingProcessor } from './revenue-matching.processor';
 import { LifecycleEventsProcessor } from './lifecycle-events.processor';
 import {
@@ -21,13 +22,10 @@ import {
       { name: REVENUE_MATCHING_QUEUE },
       { name: LIFECYCLE_EVENTS_QUEUE },
     ),
+    ContactsModule,
+    AttributionModule,
   ],
-  providers: [
-    EventRouter,
-    ProcessedEventsStore,
-    RevenueMatchingProcessor,
-    LifecycleEventsProcessor,
-  ],
-  exports: [EventRouter, ProcessedEventsStore],
+  providers: [EventRouter, RevenueMatchingProcessor, LifecycleEventsProcessor],
+  exports: [EventRouter],
 })
 export class QueueModule {}

@@ -1,13 +1,13 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { AttributionMatcher } from '../attribution/matcher';
+import {
+  CONTACTS_REPOSITORY,
+  ContactsRepository,
+} from '../contacts/contacts.repository';
 import { ExternalEventEnvelope } from '../events/envelope';
 import { EventRouter } from './event-router';
-import { ProcessedEventsStore } from './processed-events.store';
 import { QueueModule } from './queue.module';
-import {
-  LIFECYCLE_EVENTS_QUEUE,
-  REVENUE_MATCHING_QUEUE,
-} from './queue.constants';
 
 async function waitFor(
   predicate: () => boolean,
@@ -22,11 +22,10 @@ async function waitFor(
 
 function envelope(
   overrides: Partial<ExternalEventEnvelope> &
-    Pick<ExternalEventEnvelope, 'eventId' | 'source' | 'kind'>,
+    Pick<ExternalEventEnvelope, 'eventId' | 'source' | 'kind' | 'identity'>,
 ): ExternalEventEnvelope {
   return {
     occurredAt: '2026-07-13T10:00:00.000Z',
-    identity: { deviceId: 'dev_1' },
     data: {},
     raw: {},
     ...overrides,
@@ -36,7 +35,8 @@ function envelope(
 describe('QueueModule routing (requires Redis)', () => {
   let app: INestApplication;
   let router: EventRouter;
-  let store: ProcessedEventsStore;
+  let matcher: AttributionMatcher;
+  let contacts: ContactsRepository;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -45,43 +45,47 @@ describe('QueueModule routing (requires Redis)', () => {
     app = moduleRef.createNestApplication();
     await app.init();
     router = app.get(EventRouter);
-    store = app.get(ProcessedEventsStore);
+    matcher = app.get(AttributionMatcher);
+    contacts = app.get<ContactsRepository>(CONTACTS_REPOSITORY);
   });
 
   afterAll(async () => {
     await app?.close();
   });
 
-  it('routes revenue and lifecycle envelopes to their own processors', async () => {
+  it('routes revenue to the matcher and lifecycle to the resolver', async () => {
     const runId = Date.now();
     const revenue = envelope({
       eventId: `evt_revenue_${runId}`,
       source: 'stripe',
       kind: 'revenue',
+      identity: { deviceId: `dev_${runId}` },
     });
+    const lifecycleEmail = `life_${runId}@example.com`;
     const lifecycle = envelope({
       eventId: `evt_lifecycle_${runId}`,
       source: 'calendly',
       kind: 'lifecycle',
+      identity: { email: lifecycleEmail },
     });
 
     await router.route(revenue);
     await router.route(lifecycle);
 
-    await waitFor(() => {
-      const ids = new Set(store.all().map((p) => p.envelope.eventId));
-      return ids.has(revenue.eventId) && ids.has(lifecycle.eventId);
-    });
-
-    const processed = store.all();
-    const revenueEntry = processed.find(
-      (p) => p.envelope.eventId === revenue.eventId,
-    );
-    const lifecycleEntry = processed.find(
-      (p) => p.envelope.eventId === lifecycle.eventId,
+    await waitFor(
+      () =>
+        matcher.getRecords().some((r) => r.eventId === revenue.eventId) &&
+        contacts.findByEmail(lifecycleEmail) !== undefined,
     );
 
-    expect(revenueEntry?.queue).toBe(REVENUE_MATCHING_QUEUE);
-    expect(lifecycleEntry?.queue).toBe(LIFECYCLE_EVENTS_QUEUE);
+    // -- Revenue reached the revenue processor (attribution record), lifecycle did not.
+    expect(
+      matcher.getRecords().some((r) => r.eventId === revenue.eventId),
+    ).toBe(true);
+    expect(
+      matcher.getRecords().some((r) => r.eventId === lifecycle.eventId),
+    ).toBe(false);
+    // -- Lifecycle reached the lifecycle processor (contact resolved by email).
+    expect(contacts.findByEmail(lifecycleEmail)).toBeDefined();
   });
 });
